@@ -1,10 +1,10 @@
 """App version and update source.
 
-The CI build writes app/_build_info.py with the real version and GitHub repo,
+The CI build writes _build_info.py with the real version and GitHub repo,
 so nothing here needs manual editing.
 """
 try:
-    from ._build_info import VERSION, GITHUB_REPO  # type: ignore
+    from _build_info import VERSION, GITHUB_REPO  # type: ignore
 except Exception:  # running from source
     VERSION = "dev"
     GITHUB_REPO = ""

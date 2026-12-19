@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yt_dlp
 
-from .utils import Cancelled, ffmpeg_exe
+from utils import Cancelled, ffmpeg_exe
 
 FORMATS = {
     "best": "bv*+ba/b",

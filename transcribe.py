@@ -11,7 +11,7 @@ from pathlib import Path
 
 import httpx
 
-from .utils import Cancelled, ffmpeg_exe, run_quiet
+from utils import Cancelled, ffmpeg_exe, run_quiet
 
 API_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 CHUNK_SECONDS = 1200

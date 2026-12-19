@@ -3,7 +3,7 @@ import os
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
-from .version import APP_NAME
+from version import APP_NAME
 
 
 def app_data_dir() -> Path:

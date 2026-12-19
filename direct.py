@@ -9,7 +9,7 @@ from urllib.parse import unquote, urlparse
 
 import httpx
 
-from .utils import Cancelled, sanitize_filename, unique_path
+from utils import Cancelled, sanitize_filename, unique_path
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "

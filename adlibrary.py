@@ -18,8 +18,8 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 
-from .config import app_data_dir
-from .utils import Cancelled, sanitize_filename
+from config import app_data_dir
+from utils import Cancelled, sanitize_filename
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "

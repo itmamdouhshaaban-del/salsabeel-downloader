@@ -13,7 +13,7 @@ from pathlib import Path
 
 import httpx
 
-from .version import GITHUB_REPO, VERSION, is_newer
+from version import GITHUB_REPO, VERSION, is_newer
 
 
 def is_frozen() -> bool:

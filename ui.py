@@ -10,12 +10,12 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from . import updater
-from .config import Settings
-from .transcribe import MEDIA_EXT
-from .utils import extract_urls, open_folder
-from .version import APP_TITLE, VERSION
-from .workers import KIND_LABEL, Job, JobRunner, Signals, make_job
+import updater
+from config import Settings
+from transcribe import MEDIA_EXT
+from utils import extract_urls, open_folder
+from version import APP_TITLE, VERSION
+from workers import KIND_LABEL, Job, JobRunner, Signals, make_job
 
 COL_ID, COL_KIND, COL_URL, COL_STATUS, COL_PROGRESS, COL_DETAIL = range(6)
 

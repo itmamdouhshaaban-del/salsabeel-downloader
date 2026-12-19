@@ -7,9 +7,9 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, Signal
 
-from . import adlibrary, direct, media, transcribe
-from .config import Settings
-from .utils import Cancelled, classify_url, human_size
+import adlibrary, direct, media, transcribe
+from config import Settings
+from utils import Cancelled, classify_url, human_size
 
 KIND_LABEL = {"adlibrary": "مكتبة إعلانات", "media": "فيديو", "direct": "ملف",
               "transcribe": "تفريغ"}

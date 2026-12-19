@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ.setdefault("APPDATA", "/tmp/sdl_appdata")
 
-from app import adlibrary, direct, transcribe, utils, version  # noqa: E402
+import adlibrary, direct, transcribe, utils, version  # noqa: E402
 
 PAYLOAD = bytes(range(256)) * 20000  # ~5 MB
 

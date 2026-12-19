@@ -52,15 +52,16 @@ jobs:
         shell: bash
         run: |
           printf 'VERSION = "%s"\nGITHUB_REPO = "%s"\n' \
-            "${{ steps.ver.outputs.version }}" "${{ github.repository }}" > app/_build_info.py
+            "${{ steps.ver.outputs.version }}" "${{ github.repository }}" > _build_info.py
 
       - name: Build exe
         if: steps.ver.outputs.skip == 'false'
         run: >
           pyinstaller run.py --noconfirm --windowed
+          --paths .
           --name SalsabeelDownloader
-          --icon assets/icon.ico
-          --add-data "assets;assets"
+          --icon icon.ico
+          --add-data "icon.ico;."
           --collect-all playwright
           --collect-all imageio_ffmpeg
           --collect-submodules yt_dlp

@@ -1,12 +1,12 @@
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QGuiApplication, QIcon
+from PySide6.QtCore import QObject, Qt, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox,
-    QPlainTextEdit, QProgressBar, QProgressDialog, QPushButton, QSpinBox, QSplitter,
+    QPlainTextEdit, QProgressBar, QProgressDialog, QPushButton, QScrollArea, QSpinBox, QSplitter,
     QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -70,7 +70,11 @@ class MainWindow(QMainWindow):
 
         tabs = QTabWidget()
         tabs.addTab(self._build_downloads_tab(), "التحميلات")
-        tabs.addTab(self._build_settings_tab(), "الإعدادات")
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setWidget(self._build_settings_tab())
+        tabs.addTab(scroll, "الإعدادات")
         self.tabs = tabs
 
         self.log_box = QPlainTextEdit(readOnly=True)
@@ -108,14 +112,21 @@ class MainWindow(QMainWindow):
         paste.clicked.connect(self._paste_clipboard)
         files = QPushButton("فرّغ ملفات من الجهاز…")
         files.clicked.connect(self._pick_files_to_transcribe)
+        ai = QPushButton("حلّل بيدج محمّلة…")
+        ai.clicked.connect(self._pick_page_to_analyze)
         self.chk_tr = QCheckBox("فرّغ الصوت لنص عربي بعد التحميل")
         self.chk_tr.setChecked(self.settings.auto_transcribe)
         self.chk_tr.toggled.connect(lambda v: self._set("auto_transcribe", v))
+        self.chk_ai = QCheckBox("حلّل إعلانات المنافسين بالذكاء الاصطناعي")
+        self.chk_ai.setChecked(self.settings.auto_analyze)
+        self.chk_ai.setToolTip("بعد تحميل مكتبة الإعلانات: تفريغ الفيديوهات + تحليل كل إعلان + تقرير تنافسي")
+        self.chk_ai.toggled.connect(lambda v: self._set("auto_analyze", v))
         self.count_lbl = QLabel("")
         self.links.textChanged.connect(self._update_count)
-        for b in (start, paste, files):
+        for b in (start, paste, files, ai):
             row.addWidget(b)
         row.addWidget(self.chk_tr)
+        row.addWidget(self.chk_ai)
         row.addStretch()
         row.addWidget(self.count_lbl)
         lay.addLayout(row)
@@ -213,6 +224,54 @@ class MainWindow(QMainWindow):
         f3.addRow("الموديل:", m)
         lay.addWidget(g3)
 
+        g5 = QGroupBox("التحليل بالذكاء الاصطناعي")
+        f5 = QFormLayout(g5)
+        mdl = QComboBox()
+        mdl.setEditable(True)
+        mdl.addItems(["openai/gpt-oss-120b", "openai/gpt-oss-20b"])
+        mdl.setCurrentText(s.llm_model)
+        mdl.setLayoutDirection(Qt.LeftToRight)
+        mdl.currentTextChanged.connect(lambda v: self._set("llm_model", v.strip()))
+        f5.addRow("الموديل:", mdl)
+        bsz = QSpinBox(minimum=1, maximum=20, value=s.llm_batch)
+        bsz.valueChanged.connect(lambda v: self._set("llm_batch", v))
+        f5.addRow("إعلانات في كل طلب:", bsz)
+        url = QLineEdit(s.llm_base_url)
+        url.setLayoutDirection(Qt.LeftToRight)
+        url.editingFinished.connect(lambda: self._set("llm_base_url", url.text().strip()))
+        f5.addRow("رابط الـ API (متقدم):", url)
+        lk = QLineEdit(s.llm_api_key)
+        lk.setEchoMode(QLineEdit.Password)
+        lk.setLayoutDirection(Qt.LeftToRight)
+        lk.setPlaceholderText("فاضي = هيستخدم مفتاح Groq اللي فوق")
+        lk.editingFinished.connect(lambda: self._set("llm_api_key", lk.text().strip()))
+        f5.addRow("مفتاح مختلف (اختياري):", lk)
+        lay.addWidget(g5)
+
+        g6 = QGroupBox("بيانات نشاطك (عشان التقرير يقولك تستفيد إزاي من المنافس)")
+        f6 = QFormLayout(g6)
+        bn = QLineEdit(s.business_name)
+        bn.setPlaceholderText("مثال: سلسبيل لفلاتر المياه")
+        bn.editingFinished.connect(lambda: self._set("business_name", bn.text().strip()))
+        f6.addRow("اسم النشاط:", bn)
+        bs = QPlainTextEdit(s.business_strengths)
+        bs.setPlaceholderText("مميزاتك الحقيقية، سطر لكل ميزة. مثال:\nضمان سنتين مكتوب\n"
+                              "تركيب مجاني\nتقسيط بمقدم بسيط\nصيانة دورية")
+        bs.setMaximumHeight(110)
+        bs.textChanged.connect(lambda: self._set("business_strengths", bs.toPlainText().strip()))
+        f6.addRow("مميزاتك:", bs)
+        bp = QPlainTextEdit(s.business_products)
+        bp.setPlaceholderText("منتجاتك وأسعارك الحقيقية، سطر لكل منتج. مثال:\n"
+                              "فلتر 7 مراحل — 4,500 كاش أو مقدم 500 وقسط 350\nشمعات غيار — 150")
+        bp.setMaximumHeight(110)
+        bp.textChanged.connect(lambda: self._set("business_products", bp.toPlainText().strip()))
+        f6.addRow("المنتجات والأسعار:", bp)
+        seg = QLineEdit(s.business_segment)
+        seg.setPlaceholderText("مثال: أسر في أسيوط والمراكز، دخل متوسط، بيفضلوا التقسيط")
+        seg.editingFinished.connect(lambda: self._set("business_segment", seg.text().strip()))
+        f6.addRow("شريحة العملاء:", seg)
+        lay.addWidget(g6)
+
         g4 = QGroupBox("التحديثات")
         f4 = QHBoxLayout(g4)
         upd = QCheckBox("دوّر على تحديثات أول ما البرنامج يفتح")
@@ -276,7 +335,8 @@ class MainWindow(QMainWindow):
         for u in urls:
             if u in active:
                 continue
-            self._add_job(make_job(self._new_id(), u, self.chk_tr.isChecked()))
+            self._add_job(make_job(self._new_id(), u, self.chk_tr.isChecked(),
+                                   self.chk_ai.isChecked()))
             added += 1
         self.links.clear()
         self.statusBar().showMessage(f"اتضاف {added} تحميل", 4000)
@@ -286,6 +346,14 @@ class MainWindow(QMainWindow):
         files, _ = QFileDialog.getOpenFileNames(self, "اختار فيديوهات أو ملفات صوت",
                                                 self.settings.download_dir, f"Media ({exts})")
         self._add_transcribe_files(files)
+
+    def _pick_page_to_analyze(self):
+        start = Path(self.settings.download_dir) / "Ad Library"
+        d = QFileDialog.getExistingDirectory(
+            self, "اختار فولدر بيدج (أو فولدر Ad Library كله)",
+            str(start if start.exists() else self.settings.download_dir))
+        if d:
+            self._add_job(Job(self._new_id(), d, "analyze"))
 
     def _add_transcribe_files(self, files):
         for f in files:
@@ -316,7 +384,7 @@ class MainWindow(QMainWindow):
         r = self.table.rowCount()
         self.table.insertRow(r)
         self.rows[job.id] = r
-        label = Path(job.url).name if job.kind == "transcribe" else job.url
+        label = Path(job.url).name if job.kind in ("transcribe", "analyze") else job.url
         for col, val in ((COL_ID, str(job.id)), (COL_KIND, KIND_LABEL[job.kind]),
                          (COL_URL, label), (COL_STATUS, job.status), (COL_DETAIL, "")):
             item = QTableWidgetItem(val)
@@ -332,7 +400,7 @@ class MainWindow(QMainWindow):
 
     def _submit(self, job: Job):
         runner = JobRunner(job, self.settings, self.sig)
-        (self.ad_pool if job.kind == "adlibrary" else self.pool).start(runner)
+        (self.ad_pool if job.kind in ("adlibrary", "analyze") else self.pool).start(runner)
 
     # ------------------------------------------------------------ job updates
     def _row(self, job_id):
@@ -376,6 +444,9 @@ class MainWindow(QMainWindow):
             names = ", ".join(Path(p).name for p in outputs[:2])
             self.table.item(r, COL_DETAIL).setText(names)
             self._log(f"[{job_id}] خلص: {names}")
+            reports = [p for p in job.outputs if p.suffix == ".html"]
+            if reports:
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(reports[0])))
         pending = sum(1 for j in self.jobs.values() if j.state in ("queued", "running"))
         self.statusBar().showMessage(f"فاضل {pending}" if pending else "كل التحميلات خلصت", 5000)
 
@@ -395,7 +466,7 @@ class MainWindow(QMainWindow):
         for j in self._selected_jobs()[:1]:
             if j.outputs:
                 open_folder(j.outputs[0])
-            elif j.kind == "transcribe":
+            elif j.kind in ("transcribe", "analyze"):
                 open_folder(j.url)
 
     def _cancel_selected(self):
@@ -428,6 +499,10 @@ class MainWindow(QMainWindow):
             "\n".join(j.url for j in jobs)))
         m.addAction("إعادة المحاولة", self._retry_selected)
         m.addAction("إلغاء", self._cancel_selected)
+        reps = [p for j in jobs for p in j.outputs if p.suffix == ".html"]
+        if reps:
+            m.addAction("افتح تقرير التحليل",
+                        lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(reps[0]))))
         vids = [p for j in jobs for p in j.outputs if p.suffix.lower() in MEDIA_EXT]
         if vids:
             m.addAction("فرّغ الصوت لنص", lambda: self._add_transcribe_files([str(v) for v in vids]))

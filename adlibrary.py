@@ -11,6 +11,7 @@ one fixed path.
 """
 import json
 import re
+from dataclasses import asdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -382,6 +383,8 @@ def save_ads(ads: list[AdRecord], root: Path, log=print, progress=None, cancel=N
             folder.mkdir(parents=True, exist_ok=True)
             pages.setdefault(folder.parent, []).append(ad)
             write_ad_text(folder, ad)
+            (folder / "ad.json").write_text(json.dumps(asdict(ad), ensure_ascii=False, indent=1),
+                                            encoding="utf-8")
             for n, u in enumerate(ad.videos, 1):
                 dest = folder / (f"فيديو {n}" + _ext_from_url(u, ".mp4"))
                 try:
@@ -404,3 +407,57 @@ def save_ads(ads: list[AdRecord], root: Path, log=print, progress=None, cancel=N
     for page_dir, page_ads in pages.items():
         update_excel(page_dir, page_ads, log)
     return list(pages)
+
+
+# ---------------------------------------------------------------- loading saved ads
+_TXT_FIELDS = {"الصفحة": "page_name", "رقم الإعلان": "ad_id", "زرار CTA": "cta",
+               "اللينك": "link_url"}
+
+
+def _parse_ad_text(text: str) -> AdRecord | None:
+    """Rebuild an AdRecord from «نص الإعلان.txt» (for folders saved before ad.json existed)."""
+    lines = text.lstrip("\ufeff").splitlines()
+    data: dict = {}
+    i = 0
+    while i < len(lines) and lines[i].strip():
+        line = lines[i]
+        if line.startswith("من:"):
+            m = re.match(r"من:\s*(\S+)\s+إلى:\s*(\S+)", line)
+            if m:
+                data["start_date"] = "" if m.group(1) == "—" else m.group(1)
+                data["end_date"] = "" if m.group(2) == "—" else m.group(2)
+        elif line.startswith("الحالة:"):
+            v = line.split(":", 1)[1].strip()
+            data["is_active"] = True if v == "شغال" else (False if v == "متوقف" else None)
+        elif line.startswith("المنصات:"):
+            v = line.split(":", 1)[1].strip()
+            data["platforms"] = [] if v == "—" else [x.strip() for x in v.split(",")]
+        else:
+            key, _, val = line.partition(":")
+            if key.strip() in _TXT_FIELDS:
+                val = val.strip()
+                data[_TXT_FIELDS[key.strip()]] = "" if val == "—" else val
+        i += 1
+    rest = "\n".join(lines[i:])
+    m = re.search(r"العنوان:\n(.*?)\n\nنص الإعلان:\n(.*?)(?:\n\nالكابشن:\n(.*))?$", rest, re.S)
+    if m:
+        data["title"] = "" if m.group(1).strip() == "—" else m.group(1).strip()
+        data["body"] = "" if m.group(2).strip() == "—" else m.group(2).strip()
+        data["caption"] = (m.group(3) or "").strip()
+    if not data.get("ad_id"):
+        return None
+    return AdRecord(**data)
+
+
+def load_saved_ad(folder: Path) -> AdRecord | None:
+    j = folder / "ad.json"
+    if j.exists():
+        try:
+            d = json.loads(j.read_text(encoding="utf-8"))
+            return AdRecord(**{k: v for k, v in d.items() if k in AdRecord.__dataclass_fields__})
+        except Exception:
+            pass
+    t = folder / "نص الإعلان.txt"
+    if t.exists():
+        return _parse_ad_text(t.read_text(encoding="utf-8-sig"))
+    return None

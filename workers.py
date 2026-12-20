@@ -7,12 +7,12 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, Signal
 
-import adlibrary, direct, media, transcribe
+import adlibrary, analyze, direct, media, transcribe
 from config import Settings
 from utils import Cancelled, classify_url, human_size
 
 KIND_LABEL = {"adlibrary": "مكتبة إعلانات", "media": "فيديو", "direct": "ملف",
-              "transcribe": "تفريغ"}
+              "transcribe": "تفريغ", "analyze": "تحليل AI"}
 
 
 @dataclass
@@ -21,6 +21,7 @@ class Job:
     url: str                 # link, or file path for transcribe jobs
     kind: str
     transcribe_after: bool = False
+    analyze_after: bool = False
     status: str = "في الانتظار"
     state: str = "queued"     # queued / running / done / failed / cancelled
     outputs: list[Path] = field(default_factory=list)
@@ -34,8 +35,8 @@ class Signals(QObject):
     log = Signal(str)
 
 
-def make_job(job_id: int, url: str, transcribe_after: bool) -> Job:
-    return Job(job_id, url, classify_url(url), transcribe_after)
+def make_job(job_id: int, url: str, transcribe_after: bool, analyze_after: bool = False) -> Job:
+    return Job(job_id, url, classify_url(url), transcribe_after, analyze_after)
 
 
 class JobRunner(QRunnable):
@@ -91,8 +92,9 @@ class JobRunner(QRunnable):
         ads = scraper.fetch(self.job.url, self.s.ad_max_ads)
         if not ads:
             raise RuntimeError("مفيش إعلانات في اللينك ده (أو فيسبوك غيّر حاجة، ابعتلي اللينك)")
-        page = ads[0].page_name or ads[0].page_id
-        self._log(f"لقيت {len(ads)} إعلان لصفحة «{page}»، ببدأ التحميل")
+        pages = {a.page_name or a.page_id for a in ads}
+        where = f"لصفحة «{next(iter(pages))}»" if len(pages) == 1 else f"من {len(pages)} صفحة"
+        self._log(f"لقيت {len(ads)} إعلان {where}، ببدأ التحميل")
         self.sig.status.emit(self.job.id, f"بيحمّل {len(ads)} إعلان")
         videos: list[Path] = []
 
@@ -101,6 +103,8 @@ class JobRunner(QRunnable):
 
         folders = adlibrary.save_ads(ads, Path(self.s.download_dir), self._log, prog,
                                      self.job.cancel, on_video=videos.append)
+        if self.job.analyze_after:
+            return self._analyze_folders(folders)
         if self.job.transcribe_after:
             for i, v in enumerate(videos, 1):
                 if v.with_name(v.stem + " - تفريغ.txt").exists():
@@ -116,6 +120,33 @@ class JobRunner(QRunnable):
                     self._log(f"تفريغ {v.parent.name}: {e}")
         return folders
 
+    def _analyze_folders(self, folders) -> list[Path]:
+        reports = []
+        for n, page_dir in enumerate(folders, 1):
+            self.sig.status.emit(self.job.id, f"بيحلّل {n} من {len(folders)}: {page_dir.name}")
+
+            def prog(pct, text, n=n):
+                total = int(((n - 1) * 100 + pct) / len(folders))
+                self.sig.progress.emit(self.job.id, total, text)
+            try:
+                reports.append(analyze.analyze_page(page_dir, self.s, self._log, prog,
+                                                    self.job.cancel))
+            except (Cancelled, analyze.DailyLimit):
+                raise
+            except Exception as e:
+                if len(folders) == 1:
+                    raise
+                self._log(f"تحليل {page_dir.name}: {e}")
+        if not reports:
+            raise RuntimeError("مفيش صفحة اتحللت")
+        return reports
+
+    def _run_analyze(self) -> list[Path]:
+        pages = analyze.find_page_dirs(Path(self.job.url))
+        if not pages:
+            raise RuntimeError("الفولدر ده مفيهوش إعلانات محمّلة من مكتبة الإعلانات")
+        return self._analyze_folders(pages)
+
     def run(self):
         job = self.job
         try:
@@ -125,6 +156,8 @@ class JobRunner(QRunnable):
             self.sig.status.emit(job.id, "بيحمّل…")
             if job.kind == "transcribe":
                 outputs = self._transcribe(Path(job.url))
+            elif job.kind == "analyze":
+                outputs = self._run_analyze()
             elif job.kind == "adlibrary":
                 outputs = self._run_adlibrary()
             elif job.kind == "media":

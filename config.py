@@ -29,6 +29,16 @@ class Settings:
     ad_max_ads: int = 300
     ad_show_browser: bool = False
     check_updates: bool = True
+    # AI analysis (any OpenAI-compatible API; Groq by default, same key)
+    auto_analyze: bool = False
+    llm_base_url: str = "https://api.groq.com/openai/v1"
+    llm_api_key: str = ""                      # فاضي = نفس مفتاح Groq
+    llm_model: str = "openai/gpt-oss-120b"
+    llm_batch: int = 8                         # إعلانات في كل طلب (يوفّر حدود المجاني)
+    business_name: str = ""                    # اسم نشاطك (للمقارنة بالمنافسين)
+    business_strengths: str = ""               # مميزاتك الحقيقية، سطر لكل ميزة
+    business_products: str = ""                # منتجاتك وأسعارك، سطر لكل منتج
+    business_segment: str = ""                 # شريحة عملائك
 
     @classmethod
     def load(cls) -> "Settings":
